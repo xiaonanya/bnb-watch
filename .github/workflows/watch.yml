@@ -1,0 +1,45 @@
+name: watch-bnb
+
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe site
+        id: probe
+        run: |
+          CODE="$(curl -sS -L --max-time 30 -A 'Mozilla/5.0' -o /tmp/body.html -w '%{http_code}' 'https://bnb.kurogames.com/' || echo 000)"
+          BODY="$(head -c 500 /tmp/body.html | tr '\n\r' '  ')"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "body=$BODY" >> "$GITHUB_OUTPUT"
+          echo "== HTTP $CODE =="
+          echo "$BODY"
+          if [ "$CODE" = "000" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          elif [ "$CODE" != "403" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif printf '%s' "$BODY" | grep -q "denied by IP ACL"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Push to WeChat
+        if: steps.probe.outputs.changed == 'true'
+        env:
+          SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+          CODE: ${{ steps.probe.outputs.code }}
+          BODY: ${{ steps.probe.outputs.body }}
+        run: |
+          TITLE="[解封?] bnb.kurogames.com 状态 ${CODE}"
+          DESP=$(printf 'HTTP: %s\n\n片段:\n%s' "$CODE" "$BODY")
+          curl -sS --max-time 20 -X POST "https://sctapi.ftqq.com/${SENDKEY}.send" \
+            --data-urlencode "title=${TITLE}" \
+            --data-urlencode "desp=${DESP}"
