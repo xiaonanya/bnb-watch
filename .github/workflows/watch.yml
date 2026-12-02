@@ -32,7 +32,7 @@ jobs:
           fi
 
       - name: Push to WeChat
-        if: steps.probe.outputs.changed == 'true'
+        if: steps.probe.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
         env:
           SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
           CODE: ${{ steps.probe.outputs.code }}
